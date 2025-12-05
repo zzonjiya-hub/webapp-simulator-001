@@ -1,0 +1,1979 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>교실 시뮬레이터 v2.1  -Google Sheets 연동</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&display=swap" rel="stylesheet">
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        canvas {
+            touch-action: none;
+        }
+        #chat-messages-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        #chat-messages-container::-webkit-scrollbar-track {
+            background: #F7FAFC;
+            border-radius: 10px;
+        }
+        #chat-messages-container::-webkit-scrollbar-thumb {
+            background: #CBD5E0;
+            border-radius: 10px;
+        }
+        #chat-messages-container::-webkit-scrollbar-thumb:hover {
+            background: #A0AEC0;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // ========================================
+        // Google Sheets 설정
+        // ========================================
+        // 스프레드시트 ID가 입력되어 있습니다
+        const SPREADSHEET_ID = '1SPOJWVLxaB_XEuunX-EkDHMYPnKkvPOm5fXzMnc3cS0';
+
+        // ========================================
+        // 글로벌 데이터 저장소
+        // ========================================
+        window.GAME_DATA = null;
+
+        // ========================================
+        // 데이터 로드 함수
+        // ========================================
+        const loadGameData = async () => {
+            console.log('=== 데이터 로딩 시작 ===');
+            
+            // 기본 데이터
+            const defaultData = {
+                '선생님이름': '조기석 선생님',
+                '칠판첫줄': '양운초 3-3 수학',
+                '칠판둘째줄': '세상에서 제일 어려운 덧셈 문제',
+                '학생1이름': '학생1',
+                '학생1문제': '1+1=?',
+                '학생1정답': '2',
+                '학생2이름': '학생2',
+                '학생2문제': '2+2=?',
+                '학생2정답': '4',
+                '학생3이름': '학생3',
+                '학생3문제': '3+3=?',
+                '학생3정답': '6',
+                '학생4이름': '학생4',
+                '학생4문제': '4+4=?',
+                '학생4정답': '8',
+                '학생5이름': '학생5',
+                '학생5문제': '5+5=?',
+                '학생5정답': '10',
+                '학생6이름': '학생6',
+                '학생6문제': '6+6=?',
+                '학생6정답': '12',
+                '학생7이름': '학생7',
+                '학생7문제': '7+7=?',
+                '학생7정답': '14',
+                '학생8이름': '학생8',
+                '학생8문제': '8+8=?',
+                '학생8정답': '16',
+                '학생9이름': '학생9',
+                '학생9문제': '9+9=?',
+                '학생9정답': '18',
+                '선생님문제': '10+10=?',
+                '선생님정답': '20'
+            };
+            
+            // 스프레드시트 ID가 없으면 기본 데이터 사용
+            if (!SPREADSHEET_ID || SPREADSHEET_ID.trim() === '') {
+                console.log('스프레드시트 ID가 없습니다. 기본 데이터 사용');
+                return defaultData;
+            }
+            
+            try {
+                const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv`;
+                console.log('요청 URL:', url);
+                
+                const response = await fetch(url);
+                console.log('응답 상태:', response.status, response.statusText);
+                
+                if (!response.ok) {
+                    throw new Error(`스프레드시트를 불러올 수 없습니다 (${response.status})`);
+                }
+                
+                const csvText = await response.text();
+                console.log('CSV 데이터 첫 200자:', csvText.substring(0, 200));
+                
+                // CSV 파싱
+                const lines = csvText.trim().split('\n');
+                const loadedData = { ...defaultData }; // 기본값으로 시작
+                
+                lines.forEach((line) => {
+                    // CSV 한 줄 파싱
+                    const commaIndex = line.indexOf(',');
+                    if (commaIndex > 0) {
+                        const key = line.substring(0, commaIndex).trim().replace(/^"|"$/g, '');
+                        const value = line.substring(commaIndex + 1).trim().replace(/^"|"$/g, '');
+                        if (key && value) {
+                            loadedData[key] = value;
+                            console.log(`데이터 로드: ${key} = ${value}`);
+                        }
+                    }
+                });
+                
+                console.log('=== Google Sheets 데이터 로드 성공 ===');
+                return loadedData;
+                
+            } catch (error) {
+                console.error('Google Sheets 로드 실패:', error);
+                console.log('기본 데이터로 대체합니다');
+                alert('Google Sheets를 불러올 수 없어 기본 데이터를 사용합니다.\n스프레드시트 ID와 공개 설정을 확인하세요.');
+                return defaultData;
+            }
+        };
+
+        // Lucide icons implementation
+        const MessageCircle = ({ className, size, style }) => (
+            <svg width={size} height={size} className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+        );
+
+        const Users = ({ className, size, style }) => (
+            <svg width={size} height={size} className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                <circle cx="9" cy="7" r="4"></circle>
+                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+        );
+
+        const Book = ({ className, size, style }) => (
+            <svg width={size} height={size} className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+            </svg>
+        );
+
+        const Star = ({ className, size, style }) => (
+            <svg width={size} height={size} className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+            </svg>
+        );
+
+        const Maximize = ({ className, size, style }) => (
+            <svg width={size} height={size} className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+            </svg>
+        );
+
+        const Camera = ({ className, size, style }) => (
+            <svg width={size} height={size} className={className} style={style} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+            </svg>
+        );
+
+
+
+
+
+const ClassroomSimulator3D = () => {
+  const mountRef = useRef(null);
+  const [keys, setKeys] = useState({});
+  const [selectedNPC, setSelectedNPC] = useState(null);
+  const [chatMessages, setChatMessages] = useState([]);
+  const [inputMessage, setInputMessage] = useState('');
+  const [lookingAtNPC, setLookingAtNPC] = useState(null);
+  const [playerPosition, setPlayerPosition] = useState({ x: 0, y: 1.6, z: 8.5 });
+
+  const sceneRef = useRef(null);
+  const cameraRef = useRef(null);
+  const rendererRef = useRef(null);
+  const playerVelocityRef = useRef({ x: 0, y: 0, z: 0 });
+  const mouseXRef = useRef(0);
+  const mouseYRef = useRef(0);
+  const npcMeshesRef = useRef([]);
+  const solvedNPCsRef = useRef([]);
+  const showConfettiRef = useRef(false);
+  
+  // Touch swipe for camera control
+  const touchStartRef = useRef(null);
+  const isTouchingRef = useRef(false);
+
+  // Get game data from global scope
+  const gameData = window.GAME_DATA;
+
+  // Student names from game data
+  const studentNames = [
+    gameData['학생1이름'],
+    gameData['학생2이름'],
+    gameData['학생3이름'],
+    gameData['학생4이름'],
+    gameData['학생5이름'],
+    gameData['학생6이름'],
+    gameData['학생7이름'],
+    gameData['학생8이름'],
+    gameData['학생9이름'],
+  ];
+
+  // Random student clothing colors - shuffle 9 colors for 9 students (no duplicates)
+  const [studentColors] = useState(() => {
+    const allColors = [
+      0xFF6B6B,  // Red
+      0x50C35D,  // Green
+      0x95E1D3,  // Mint Green
+      0xFFD93D,  // Yellow
+      0xEAEAEA,  // Light Gray
+      0xFF8B94,  // Pink
+      0x9B59B6,  // Purple
+      0x3498DB,  // Blue
+      0xF39C12   // Orange
+    ];
+    
+    // Shuffle colors to randomize assignment
+    return [...allColors].sort(() => Math.random() - 0.5);
+  });
+
+  const npcs = [
+    { 
+      id: 'teacher',
+      name: gameData['선생님이름'], 
+      position: { x: 0, y: 0, z: -6 },
+      color: 0xFFD93D,
+      role: '담임 선생님'
+    },
+    { 
+      id: 'student1',
+      name: studentNames[0], 
+      position: { x: -4, y: 0, z: -1.3 },
+      color: studentColors[0],
+      role: '학생'
+    },
+    { 
+      id: 'student2',
+      name: studentNames[1], 
+      position: { x: 0, y: 0, z: -1.3 },
+      color: studentColors[1],
+      role: '학생'
+    },
+    { 
+      id: 'student3',
+      name: studentNames[2], 
+      position: { x: 4, y: 0, z: -1.3 },
+      color: studentColors[2],
+      role: '학생'
+    },
+    { 
+      id: 'student4',
+      name: studentNames[3], 
+      position: { x: -4, y: 0, z: 1.7 },
+      color: studentColors[3],
+      role: '학생'
+    },
+    { 
+      id: 'student5',
+      name: studentNames[4], 
+      position: { x: 0, y: 0, z: 1.7 },
+      color: studentColors[4],
+      role: '학생'
+    },
+    { 
+      id: 'student6',
+      name: studentNames[5], 
+      position: { x: 4, y: 0, z: 1.7 },
+      color: studentColors[5],
+      role: '학생'
+    },
+    { 
+      id: 'student7',
+      name: studentNames[6], 
+      position: { x: -4, y: 0, z: 4.7 },
+      color: studentColors[6],
+      role: '학생'
+    },
+    { 
+      id: 'student8',
+      name: studentNames[7], 
+      position: { x: 0, y: 0, z: 4.7 },
+      color: studentColors[7],
+      role: '학생'
+    },
+    { 
+      id: 'student9',
+      name: studentNames[8], 
+      position: { x: 4, y: 0, z: 4.7 },
+      color: studentColors[8],
+      role: '학생'
+    }
+  ];
+
+  const [currentProblem, setCurrentProblem] = useState(null);
+  const [waitingForAnswer, setWaitingForAnswer] = useState(false);
+  const [solvedNPCs, setSolvedNPCs] = useState([]);
+  const [showConfetti, setShowConfetti] = useState(false);
+
+  // Auto-scroll chat to bottom when messages change
+  useEffect(() => {
+    const chatContainer = document.getElementById('chat-messages-container');
+    if (chatContainer) {
+      chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+  }, [chatMessages]);
+
+  // Sync solvedNPCs state with ref for use in animate loop
+  useEffect(() => {
+    solvedNPCsRef.current = solvedNPCs;
+  }, [solvedNPCs]);
+
+  // Sync showConfetti state with ref for use in animate loop
+  useEffect(() => {
+    showConfettiRef.current = showConfetti;
+  }, [showConfetti]);
+
+  // Prevent body overflow/scrollbars
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    document.body.style.margin = '0';
+    document.body.style.padding = '0';
+    
+    return () => {
+      document.body.style.overflow = '';
+      document.body.style.margin = '';
+      document.body.style.padding = '';
+    };
+  }, []);
+
+  // Fullscreen toggle function
+  const toggleFullscreen = () => {
+    const elem = document.documentElement;
+    
+    if (!document.fullscreenElement && 
+        !document.webkitFullscreenElement && 
+        !document.mozFullScreenElement && 
+        !document.msFullscreenElement) {
+      // Enter fullscreen
+      if (elem.requestFullscreen) {
+        elem.requestFullscreen();
+      } else if (elem.webkitRequestFullscreen) {
+        elem.webkitRequestFullscreen();
+      } else if (elem.mozRequestFullScreen) {
+        elem.mozRequestFullScreen();
+      } else if (elem.msRequestFullscreen) {
+        elem.msRequestFullscreen();
+      }
+    } else {
+      // Exit fullscreen
+      if (document.exitFullscreen) {
+        document.exitFullscreen();
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      } else if (document.mozCancelFullScreen) {
+        document.mozCancelFullScreen();
+      } else if (document.msExitFullscreen) {
+        document.msExitFullscreen();
+      }
+    }
+  };
+
+  // Celebration music function
+  const playCelebrationMusic = () => {
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    
+    const playNote = (frequency, startTime, duration) => {
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      oscillator.frequency.value = frequency;
+      oscillator.type = 'sine';
+      
+      gainNode.gain.setValueAtTime(0.3, startTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+      
+      oscillator.start(startTime);
+      oscillator.stop(startTime + duration);
+    };
+    
+    // Happy birthday-like melody
+    const now = audioContext.currentTime;
+    const notes = [
+      { freq: 523.25, time: 0, duration: 0.3 },    // C
+      { freq: 523.25, time: 0.3, duration: 0.3 },  // C
+      { freq: 587.33, time: 0.6, duration: 0.5 },  // D
+      { freq: 523.25, time: 1.1, duration: 0.5 },  // C
+      { freq: 698.46, time: 1.6, duration: 0.5 },  // F
+      { freq: 659.25, time: 2.1, duration: 0.8 },  // E
+      { freq: 523.25, time: 3.0, duration: 0.3 },  // C
+      { freq: 523.25, time: 3.3, duration: 0.3 },  // C
+      { freq: 587.33, time: 3.6, duration: 0.5 },  // D
+      { freq: 523.25, time: 4.1, duration: 0.5 },  // C
+      { freq: 783.99, time: 4.6, duration: 0.5 },  // G
+      { freq: 698.46, time: 5.1, duration: 0.8 },  // F
+    ];
+    
+    notes.forEach(note => {
+      playNote(note.freq, now + note.time, note.duration);
+    });
+  };
+
+  // Success sound for correct student answers
+  const playSuccessSound = () => {
+    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    
+    const playNote = (frequency, startTime, duration) => {
+      const oscillator = audioContext.createOscillator();
+      const gainNode = audioContext.createGain();
+      
+      oscillator.connect(gainNode);
+      gainNode.connect(audioContext.destination);
+      
+      oscillator.frequency.value = frequency;
+      oscillator.type = 'sine';
+      
+      gainNode.gain.setValueAtTime(0.2, startTime);
+      gainNode.gain.exponentialRampToValueAtTime(0.01, startTime + duration);
+      
+      oscillator.start(startTime);
+      oscillator.stop(startTime + duration);
+    };
+    
+    // Bright, cheerful success sound
+    const now = audioContext.currentTime;
+    playNote(523.25, now, 0.15);      // C
+    playNote(659.25, now + 0.1, 0.15); // E
+    playNote(783.99, now + 0.2, 0.25); // G
+  };
+
+  const generateMathProblem = (npcId) => {
+    const gameData = window.GAME_DATA;
+    
+    // Google Sheets 데이터에서 문제 가져오기
+    const fixedProblems = {
+      'student1': {
+        question: gameData['학생1문제'],
+        answer: gameData['학생1정답']
+      },
+      'student2': {
+        question: gameData['학생2문제'],
+        answer: gameData['학생2정답']
+      },
+      'student3': {
+        question: gameData['학생3문제'],
+        answer: gameData['학생3정답']
+      },
+      'student4': {
+        question: gameData['학생4문제'],
+        answer: gameData['학생4정답']
+      },
+      'student5': {
+        question: gameData['학생5문제'],
+        answer: gameData['학생5정답']
+      },
+      'student6': {
+        question: gameData['학생6문제'],
+        answer: gameData['학생6정답']
+      },
+      'student7': {
+        question: gameData['학생7문제'],
+        answer: gameData['학생7정답']
+      },
+      'student8': {
+        question: gameData['학생8문제'],
+        answer: gameData['학생8정답']
+      },
+      'student9': {
+        question: gameData['학생9문제'],
+        answer: gameData['학생9정답']
+      },
+      'teacher': {
+        question: gameData['선생님문제'],
+        answer: gameData['선생님정답']
+      }
+    };
+
+    return fixedProblems[npcId] || { question: '문제를 찾을 수 없습니다.', answer: '' };
+  };
+
+  useEffect(() => {
+    // Scene setup
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87CEEB);
+    scene.fog = new THREE.Fog(0x87CEEB, 0, 50);
+    sceneRef.current = scene;
+
+    // Camera setup
+    const updateSize = () => {
+      if (mountRef.current) {
+        const width = mountRef.current.clientWidth;
+        const height = mountRef.current.clientHeight;
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height);
+      }
+    };
+    
+    const camera = new THREE.PerspectiveCamera(
+      75,
+      16 / 9, // Default 16:9 aspect ratio
+      0.1,
+      1000
+    );
+    camera.position.set(0, 1.6, 8.5);
+    cameraRef.current = camera;
+
+    // Renderer setup
+    const renderer = new THREE.WebGLRenderer({ 
+      antialias: true,
+      preserveDrawingBuffer: true 
+    });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    rendererRef.current = renderer;
+
+    if (mountRef.current) {
+      mountRef.current.appendChild(renderer.domElement);
+      updateSize();
+    }
+
+    // Handle window resize
+    const handleResize = () => {
+      updateSize();
+    };
+    window.addEventListener('resize', handleResize);
+
+    // Lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    scene.add(ambientLight);
+
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+    // Light at 45 degree elevation, creating shadows from student 5 (center) to student 3 (right-front)
+    // Position: left-back-top at 45° angle
+    directionalLight.position.set(-8, 10, 6);
+    directionalLight.castShadow = true;
+    directionalLight.shadow.mapSize.width = 1024;
+    directionalLight.shadow.mapSize.height = 1024;
+    directionalLight.shadow.radius = 1;
+    directionalLight.shadow.bias = -0.0001;
+    
+    // Shadow camera settings
+    directionalLight.shadow.camera.left = -15;
+    directionalLight.shadow.camera.right = 15;
+    directionalLight.shadow.camera.top = 15;
+    directionalLight.shadow.camera.bottom = -15;
+    directionalLight.shadow.camera.near = 0.5;
+    directionalLight.shadow.camera.far = 50;
+    
+    scene.add(directionalLight);
+
+    // Floor - classroom floor
+    const floorGeometry = new THREE.BoxGeometry(20, 0.2, 20);
+    const floorMaterial = new THREE.MeshLambertMaterial({ color: 0xBC9E89 });
+    const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+    floor.position.y = -0.1;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Walls
+    const wallMaterial = new THREE.MeshLambertMaterial({ color: 0xFFF8DC });
+    
+    // Back wall
+    const backWall = new THREE.Mesh(
+      new THREE.BoxGeometry(20, 5, 0.5),
+      wallMaterial
+    );
+    backWall.position.set(0, 2.5, -10);
+    backWall.receiveShadow = true;
+    scene.add(backWall);
+
+    // Left wall with windows
+    const createWallWithWindows = (xPos, isLeft) => {
+      const wallSegmentMaterial = wallMaterial;
+      const windowGlassMaterial = new THREE.MeshPhongMaterial({ 
+        color: 0x87CEEB, 
+        transparent: true, 
+        opacity: 0.3,
+        side: THREE.DoubleSide
+      });
+
+      // Window positions along z-axis (4 windows evenly spaced)
+      const windowPositions = [-6, -2, 2, 6];
+      const windowWidth = 2;
+      const windowHeight = 2.5;
+      const windowBottomY = 1;  // Window starts at y=1
+      const windowTopY = 3.5;   // Window ends at y=3.5
+      
+      // Create wall segments between windows (full height from floor to ceiling)
+      for (let i = 0; i < windowPositions.length + 1; i++) {
+        let startZ, endZ, segmentZ, segmentLength;
+        
+        if (i === 0) {
+          // First segment (from front to first window)
+          startZ = -10;
+          endZ = windowPositions[0] - windowWidth / 2;
+        } else if (i === windowPositions.length) {
+          // Last segment (from last window to back)
+          startZ = windowPositions[windowPositions.length - 1] + windowWidth / 2;
+          endZ = 10;
+        } else {
+          // Middle segments (between windows)
+          startZ = windowPositions[i - 1] + windowWidth / 2;
+          endZ = windowPositions[i] - windowWidth / 2;
+        }
+        
+        segmentZ = (startZ + endZ) / 2;
+        segmentLength = endZ - startZ;
+        
+        // Full height wall segment
+        const wallSegment = new THREE.Mesh(
+          new THREE.BoxGeometry(0.5, 5, segmentLength),
+          wallSegmentMaterial
+        );
+        wallSegment.position.set(xPos, 2.5, segmentZ);
+        wallSegment.receiveShadow = true;
+        scene.add(wallSegment);
+      }
+
+      // Create windows with surrounding walls
+      windowPositions.forEach(zPos => {
+        // Wall below window (floor to window bottom)
+        const bottomWall = new THREE.Mesh(
+          new THREE.BoxGeometry(0.5, windowBottomY, windowWidth),
+          wallSegmentMaterial
+        );
+        bottomWall.position.set(xPos, windowBottomY / 2, zPos);
+        bottomWall.receiveShadow = true;
+        scene.add(bottomWall);
+        
+        // Wall above window (window top to ceiling)
+        const topWallHeight = 5 - windowTopY;
+        const topWall = new THREE.Mesh(
+          new THREE.BoxGeometry(0.5, topWallHeight, windowWidth),
+          wallSegmentMaterial
+        );
+        topWall.position.set(xPos, windowTopY + topWallHeight / 2, zPos);
+        topWall.receiveShadow = true;
+        scene.add(topWall);
+        
+        // Window glass (flush with wall, no frame)
+        const windowGlass = new THREE.Mesh(
+          new THREE.PlaneGeometry(windowWidth, windowHeight),
+          windowGlassMaterial
+        );
+        if (isLeft) {
+          windowGlass.rotation.y = Math.PI / 2;
+        } else {
+          windowGlass.rotation.y = -Math.PI / 2;
+        }
+        windowGlass.position.set(xPos, (windowBottomY + windowTopY) / 2, zPos);
+        scene.add(windowGlass);
+      });
+    };
+
+    createWallWithWindows(-10, true);  // Left wall
+    createWallWithWindows(10, false);  // Right wall
+
+    // Back wall (complete solid wall)
+    const backWallComplete = new THREE.Mesh(
+      new THREE.BoxGeometry(20, 5, 0.5),
+      wallMaterial
+    );
+    backWallComplete.position.set(0, 2.5, 10);
+    backWallComplete.receiveShadow = true;
+    scene.add(backWallComplete);
+
+    // Blackboard
+    const blackboardGeometry = new THREE.BoxGeometry(8, 3, 0.2);
+    const blackboardMaterial = new THREE.MeshLambertMaterial({ color: 0x2F4F4F });
+    const blackboard = new THREE.Mesh(blackboardGeometry, blackboardMaterial);
+    blackboard.position.set(0, 2.5, -9.8);
+    blackboard.renderOrder = 0;  // Render first
+    blackboard.receiveShadow = true;
+    scene.add(blackboard);
+
+    // Blackboard frame - rgb(43,43,43)
+    const frameMaterial = new THREE.MeshLambertMaterial({ color: 0x2B2B2B });
+    const frameThickness = 0.15;
+    const frameDepth = 0.25;
+    
+    // Top frame
+    const topFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(8 + frameThickness * 2, frameThickness, frameDepth),
+      frameMaterial
+    );
+    topFrame.position.set(0, 2.5 + 3/2 + frameThickness/2, -9.7);
+    topFrame.castShadow = true;
+    topFrame.receiveShadow = true;
+    scene.add(topFrame);
+    
+    // Bottom frame
+    const bottomFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(8 + frameThickness * 2, frameThickness, frameDepth),
+      frameMaterial
+    );
+    bottomFrame.position.set(0, 2.5 - 3/2 - frameThickness/2, -9.7);
+    bottomFrame.castShadow = true;
+    bottomFrame.receiveShadow = true;
+    scene.add(bottomFrame);
+    
+    // Left frame
+    const leftFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(frameThickness, 3, frameDepth),
+      frameMaterial
+    );
+    leftFrame.position.set(-8/2 - frameThickness/2, 2.5, -9.7);
+    leftFrame.castShadow = true;
+    leftFrame.receiveShadow = true;
+    scene.add(leftFrame);
+    
+    // Right frame
+    const rightFrame = new THREE.Mesh(
+      new THREE.BoxGeometry(frameThickness, 3, frameDepth),
+      frameMaterial
+    );
+    rightFrame.position.set(8/2 + frameThickness/2, 2.5, -9.7);
+    rightFrame.castShadow = true;
+    rightFrame.receiveShadow = true;
+    scene.add(rightFrame);
+
+    // Blackboard text (using canvas texture)
+    const canvas = document.createElement('canvas');
+    canvas.width = 700;  // 7 * 100
+    canvas.height = 250; // 2.5 * 100 (비율 2.8:1로 조정)
+    const ctx = canvas.getContext('2d');
+    // Remove background fill to make it transparent
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    const gameData = window.GAME_DATA;
+    
+    // First line - larger font (white)
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = 'bold 70px "Noto Sans KR", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(gameData['칠판첫줄'], canvas.width / 2, canvas.height / 2 - 20);
+    
+    // Second line - half the font size (yellow)
+    ctx.fillStyle = '#FFD700';
+    ctx.font = 'bold 35px "Noto Sans KR", sans-serif';
+    ctx.fillText(gameData['칠판둘째줄'], canvas.width / 2, canvas.height / 2 + 35);
+
+    const textTexture = new THREE.CanvasTexture(canvas);
+    textTexture.needsUpdate = true;
+    const textMaterial = new THREE.MeshBasicMaterial({ 
+      map: textTexture,
+      transparent: true,
+      depthWrite: true,
+      depthTest: true
+    });
+    const textPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(7, 2.5),
+      textMaterial
+    );
+    textPlane.position.set(0, 2.5, -9.6);  // Moved further from blackboard to prevent z-fighting
+    textPlane.renderOrder = 1;  // Render after blackboard
+    scene.add(textPlane);
+
+    // Desks - 3x3 grid (9 desks) - moved forward
+    const deskMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+    const deskPositions = [
+      { x: -4, z: -2 }, { x: 0, z: -2 }, { x: 4, z: -2 },
+      { x: -4, z: 1 }, { x: 0, z: 1 }, { x: 4, z: 1 },
+      { x: -4, z: 4 }, { x: 0, z: 4 }, { x: 4, z: 4 },
+    ];
+
+    deskPositions.forEach(pos => {
+      const deskGroup = new THREE.Group();
+      
+      // Desk top - rectangular (wider width, more depth)
+      const deskTop = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 0.1, 1.2),
+        deskMaterial
+      );
+      deskTop.position.y = 0.6;
+      deskTop.castShadow = true;
+      deskGroup.add(deskTop);
+
+      // Desk legs - adjusted for rectangular desk
+      const legGeometry = new THREE.BoxGeometry(0.1, 0.6, 0.1);
+      const positions = [
+        [-0.8, 0.3, -0.5], [0.8, 0.3, -0.5],
+        [-0.8, 0.3, 0.5], [0.8, 0.3, 0.5]
+      ];
+      
+      positions.forEach(p => {
+        const leg = new THREE.Mesh(legGeometry, deskMaterial);
+        leg.position.set(p[0], p[1], p[2]);
+        leg.castShadow = true;
+        deskGroup.add(leg);
+      });
+
+      deskGroup.position.set(pos.x, 0, pos.z);
+      scene.add(deskGroup);
+    });
+
+    // Teacher's desk (1.2x larger than student desk)
+    const teacherDeskGroup = new THREE.Group();
+    
+    // Teacher desk top - 1.2x larger than student desk
+    const teacherDeskTop = new THREE.Mesh(
+      new THREE.BoxGeometry(2.16, 0.12, 1.44),  // 1.8*1.2, 0.1*1.2, 1.2*1.2
+      deskMaterial
+    );
+    teacherDeskTop.position.y = 0.72;  // 0.6 * 1.2
+    teacherDeskTop.castShadow = true;
+    teacherDeskGroup.add(teacherDeskTop);
+
+    // Teacher desk legs - 1.2x larger
+    const teacherLegGeometry = new THREE.BoxGeometry(0.12, 0.72, 0.12);  // 0.1*1.2, 0.6*1.2, 0.1*1.2
+    const teacherLegPositions = [
+      [-0.96, 0.36, -0.6],   // -0.8*1.2, 0.3*1.2, -0.5*1.2
+      [0.96, 0.36, -0.6],    // 0.8*1.2, 0.3*1.2, -0.5*1.2
+      [-0.96, 0.36, 0.6],    // -0.8*1.2, 0.3*1.2, 0.5*1.2
+      [0.96, 0.36, 0.6]      // 0.8*1.2, 0.3*1.2, 0.5*1.2
+    ];
+    
+    teacherLegPositions.forEach(p => {
+      const leg = new THREE.Mesh(teacherLegGeometry, deskMaterial);
+      leg.position.set(p[0], p[1], p[2]);
+      leg.castShadow = true;
+      teacherDeskGroup.add(leg);
+    });
+
+    teacherDeskGroup.position.set(-8, 0, -6);  // Left front corner
+    scene.add(teacherDeskGroup);
+
+    // NPCs (Teacher and Students)
+    npcs.forEach(npc => {
+      const npcGroup = new THREE.Group();
+      
+      // Scale factor for teacher
+      const isTeacher = npc.id === 'teacher';
+      const scale = isTeacher ? 1.2 : 1;
+      const clothingColor = isTeacher ? 0x444444 : npc.color;  // rgb(68,68,68)
+
+      // Body (cube like Minecraft)
+      const bodyGeometry = new THREE.BoxGeometry(0.6 * scale, 1.2 * scale, 0.3 * scale);
+      const bodyMaterial = new THREE.MeshLambertMaterial({ color: clothingColor });
+      const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+      body.position.y = 0.8 * scale;
+      body.castShadow = true;
+      npcGroup.add(body);
+
+      // Head
+      const headGeometry = new THREE.BoxGeometry(0.5 * scale, 0.5 * scale, 0.5 * scale);
+      const headMaterial = new THREE.MeshLambertMaterial({ color: 0xFFDBAC });
+      const head = new THREE.Mesh(headGeometry, headMaterial);
+      head.position.y = 1.65 * scale;
+      head.castShadow = true;
+      npcGroup.add(head);
+
+      // Arms - positioned at shoulders, will rotate from shoulder
+      const armGeometry = new THREE.BoxGeometry(0.2 * scale, 0.8 * scale, 0.2 * scale);
+      // Translate geometry so pivot is at top (shoulder)
+      armGeometry.translate(0, -0.4 * scale, 0);
+      const armMaterial = new THREE.MeshLambertMaterial({ color: clothingColor });
+      
+      // Left arm - pivot at shoulder (top of body)
+      const leftArm = new THREE.Mesh(armGeometry, armMaterial);
+      leftArm.position.set(-0.4 * scale, 1.2 * scale, 0); // Top of body
+      leftArm.castShadow = true;
+      npcGroup.add(leftArm);
+
+      // Right arm - pivot at shoulder (top of body)  
+      const rightArmGeometry = new THREE.BoxGeometry(0.2 * scale, 0.8 * scale, 0.2 * scale);
+      rightArmGeometry.translate(0, -0.4 * scale, 0);
+      const rightArm = new THREE.Mesh(rightArmGeometry, armMaterial);
+      rightArm.position.set(0.4 * scale, 1.2 * scale, 0); // Top of body
+      rightArm.castShadow = true;
+      npcGroup.add(rightArm);
+
+      // Store arms in userData for animation
+      npcGroup.userData.leftArm = leftArm;
+      npcGroup.userData.rightArm = rightArm;
+      npcGroup.userData.armAnimationOffset = Math.random() * Math.PI * 2; // Random starting point
+      npcGroup.userData.armAnimationSpeed = 2.0 + Math.random() * 3.0; // Random speed: 2~5
+
+      // Legs
+      const legGeometry = new THREE.BoxGeometry(0.25 * scale, 0.8 * scale, 0.25 * scale);
+      
+      const leftLeg = new THREE.Mesh(legGeometry, new THREE.MeshLambertMaterial({ color: 0x4A5568 }));
+      leftLeg.position.set(-0.15 * scale, 0.15 * scale, 0);
+      leftLeg.castShadow = true;
+      npcGroup.add(leftLeg);
+
+      const rightLeg = new THREE.Mesh(legGeometry, new THREE.MeshLambertMaterial({ color: 0x4A5568 }));
+      rightLeg.position.set(0.15 * scale, 0.15 * scale, 0);
+      rightLeg.castShadow = true;
+      npcGroup.add(rightLeg);
+
+      // Name tag canvas
+      const nameCanvas = document.createElement('canvas');
+      nameCanvas.width = 256;
+      nameCanvas.height = 64;
+      const nameCtx = nameCanvas.getContext('2d');
+      nameCtx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+      nameCtx.fillRect(0, 0, nameCanvas.width, nameCanvas.height);
+      nameCtx.fillStyle = '#FFFFFF';
+      nameCtx.font = 'bold 32px "Noto Sans KR", sans-serif';
+      nameCtx.textAlign = 'center';
+      nameCtx.fillText(npc.name, nameCanvas.width / 2, 45);
+
+      const nameTexture = new THREE.CanvasTexture(nameCanvas);
+      const nameMaterial = new THREE.MeshBasicMaterial({ 
+        map: nameTexture, 
+        transparent: true,
+        side: THREE.DoubleSide
+      });
+      const namePlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5 * scale, 0.4 * scale),
+        nameMaterial
+      );
+      namePlane.position.y = 2.3 * scale;
+      npcGroup.add(namePlane);
+
+      npcGroup.position.set(npc.position.x, npc.position.y, npc.position.z);
+      
+      // Merge userData instead of overwriting
+      npcGroup.userData.id = npc.id;
+      npcGroup.userData.name = npc.name;
+      npcGroup.userData.position = npc.position;
+      npcGroup.userData.color = npc.color;
+      npcGroup.userData.role = npc.role;
+      
+      // Movement data for wandering
+      const getRandomTarget = () => {
+        return {
+          x: (Math.random() - 0.5) * 16, // -8 to 8
+          z: (Math.random() - 0.5) * 16  // -8 to 8
+        };
+      };
+      
+      npcGroup.userData.targetPosition = getRandomTarget();
+      npcGroup.userData.moveSpeed = 0.001 + Math.random() * 0.009; // 0.001~0.01 speed
+      npcGroup.userData.waitTime = 0;
+      npcGroup.userData.isWaiting = false;
+      npcGroup.userData.getRandomTarget = getRandomTarget;
+      npcGroup.userData.initialPosition = { x: npc.position.x, z: npc.position.z }; // 초기 위치 저장
+      npcGroup.userData.isMovementEnabled = false; // 처음에는 움직이지 않음
+      npcGroup.userData.returnToInitial = false; // 초기 위치로 돌아가는 중인지
+      
+      scene.add(npcGroup);
+      npcMeshesRef.current.push(npcGroup);
+
+      // Make name tag always face camera
+      npcGroup.userData.namePlane = namePlane;
+    });
+
+    // Mouse controls for camera - using drag instead of pointer lock
+    let isDragging = false;
+    
+    const handleMouseDown = (e) => {
+      isDragging = true;
+      renderer.domElement.style.cursor = 'grabbing';
+    };
+    
+    const handleMouseUp = (e) => {
+      isDragging = false;
+      renderer.domElement.style.cursor = 'grab';
+    };
+    
+    const handleMouseMove = (e) => {
+      if (isDragging) {
+        mouseXRef.current -= e.movementX * 0.003;
+        // Vertical movement disabled - only horizontal camera rotation
+        // mouseYRef.current -= e.movementY * 0.003;
+        // mouseYRef.current = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, mouseYRef.current));
+      }
+    };
+
+    renderer.domElement.style.cursor = 'grab';
+    renderer.domElement.addEventListener('mousedown', handleMouseDown);
+    renderer.domElement.addEventListener('mouseup', handleMouseUp);
+    renderer.domElement.addEventListener('mouseleave', handleMouseUp);
+    window.addEventListener('mousemove', handleMouseMove);
+
+    // Touch controls for camera - swipe to look around
+    const handleTouchStart = (e) => {
+      e.preventDefault();
+      if (e.touches.length === 1) {
+        isTouchingRef.current = true;
+        touchStartRef.current = {
+          x: e.touches[0].clientX,
+          y: e.touches[0].clientY
+        };
+      }
+    };
+    
+    const handleTouchMove = (e) => {
+      e.preventDefault();
+      if (isTouchingRef.current && touchStartRef.current && e.touches.length === 1) {
+        const touch = e.touches[0];
+        const deltaX = touch.clientX - touchStartRef.current.x;
+        const deltaY = touch.clientY - touchStartRef.current.y;
+        
+        // Update camera rotation based on touch movement
+        mouseXRef.current -= deltaX * 0.003;
+        // Vertical movement disabled - only horizontal camera rotation
+        // mouseYRef.current -= deltaY * 0.003;
+        // mouseYRef.current = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, mouseYRef.current));
+        
+        // Update touch start position for next frame
+        touchStartRef.current = {
+          x: touch.clientX,
+          y: touch.clientY
+        };
+      }
+    };
+    
+    const handleTouchEnd = (e) => {
+      isTouchingRef.current = false;
+      touchStartRef.current = null;
+    };
+
+    // Add touch event listeners
+    renderer.domElement.addEventListener('touchstart', handleTouchStart, { passive: false });
+    renderer.domElement.addEventListener('touchmove', handleTouchMove, { passive: false });
+    renderer.domElement.addEventListener('touchend', handleTouchEnd, { passive: true });
+    renderer.domElement.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+    // Confetti particle system
+    const confettiParticles = [];
+    const confettiGeometry = new THREE.BufferGeometry();
+    const confettiCount = 200;
+    const positions = new Float32Array(confettiCount * 3);
+    const colors = new Float32Array(confettiCount * 3);
+    const velocities = [];
+    
+    const confettiColors = [
+      [1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], 
+      [1, 0, 1], [0, 1, 1], [1, 0.5, 0], [0.5, 0, 1]
+    ];
+    
+    for (let i = 0; i < confettiCount; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 20;
+      positions[i * 3 + 1] = Math.random() * 5 + 5;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 20;
+      
+      const colorIndex = Math.floor(Math.random() * confettiColors.length);
+      colors[i * 3] = confettiColors[colorIndex][0];
+      colors[i * 3 + 1] = confettiColors[colorIndex][1];
+      colors[i * 3 + 2] = confettiColors[colorIndex][2];
+      
+      velocities.push({
+        x: (Math.random() - 0.5) * 0.02,
+        y: -Math.random() * 0.05 - 0.02,
+        z: (Math.random() - 0.5) * 0.02,
+        rotation: Math.random() * 0.1
+      });
+    }
+    
+    confettiGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    confettiGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    
+    const confettiMaterial = new THREE.PointsMaterial({
+      size: 0.15,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.9
+    });
+    
+    const confettiSystem = new THREE.Points(confettiGeometry, confettiMaterial);
+    confettiSystem.visible = false;
+    scene.add(confettiSystem);
+
+    // Raycaster for NPC detection
+    const raycaster = new THREE.Raycaster();
+    raycaster.far = 2;
+
+    // Animation loop
+    const animate = () => {
+      requestAnimationFrame(animate);
+
+      const time = Date.now() * 0.001; // Current time in seconds
+
+      // Update name tags to face camera and hide for solved NPCs
+      npcMeshesRef.current.forEach(npcGroup => {
+        if (npcGroup.userData.namePlane) {
+          // Hide name tag if NPC is solved
+          if (solvedNPCsRef.current.includes(npcGroup.userData.id)) {
+            npcGroup.userData.namePlane.visible = false;
+          } else {
+            npcGroup.userData.namePlane.visible = true;
+            npcGroup.userData.namePlane.lookAt(camera.position);
+          }
+        }
+
+        // Animate arms
+        if (npcGroup.userData.leftArm && npcGroup.userData.rightArm) {
+          const offset = npcGroup.userData.armAnimationOffset;
+          const speed = npcGroup.userData.armAnimationSpeed;
+          
+          // Left arm swings more noticeably (rotation around X axis - forward/backward)
+          const leftArmAngle = Math.sin(time * speed + offset) * 0.25; // Increased to 0.25 radians (~14 degrees)
+          npcGroup.userData.leftArm.rotation.x = leftArmAngle;
+          
+          // Right arm swings opposite to left arm
+          const rightArmAngle = Math.sin(time * speed + offset + Math.PI) * 0.25;
+          npcGroup.userData.rightArm.rotation.x = rightArmAngle;
+          
+          // More noticeable side-to-side movement (Z axis - away from body)
+          const sideAngle = Math.sin(time * speed * 0.5 + offset * 1.3) * 0.1;
+          npcGroup.userData.leftArm.rotation.z = -0.1 + sideAngle; // More outward angle
+          npcGroup.userData.rightArm.rotation.z = 0.1 - sideAngle; // More outward angle
+        }
+
+        // NPC Movement - wandering around the classroom
+        if (npcGroup.userData.targetPosition && npcGroup.userData.moveSpeed) {
+          // Check if this NPC solved the problem
+          const isSolved = solvedNPCsRef.current.includes(npcGroup.userData.id);
+          
+          if (isSolved) {
+            // If solved, return to initial position and stop
+            if (!npcGroup.userData.returnToInitial) {
+              npcGroup.userData.returnToInitial = true;
+              npcGroup.userData.targetPosition = npcGroup.userData.initialPosition;
+            }
+            
+            const dx = npcGroup.userData.targetPosition.x - npcGroup.position.x;
+            const dz = npcGroup.userData.targetPosition.z - npcGroup.position.z;
+            const distance = Math.sqrt(dx * dx + dz * dz);
+            
+            if (distance > 0.1) {
+              // Still moving to initial position
+              const moveX = (dx / distance) * npcGroup.userData.moveSpeed;
+              const moveZ = (dz / distance) * npcGroup.userData.moveSpeed;
+              
+              npcGroup.position.x += moveX;
+              npcGroup.position.z += moveZ;
+              
+              const angle = Math.atan2(dx, dz);
+              npcGroup.rotation.y = angle;
+            } else {
+              // Reached initial position, face forward
+              npcGroup.rotation.y = 0;
+            }
+          } else if (npcGroup.userData.isMovementEnabled) {
+            // Normal wandering behavior (only if movement is enabled)
+            if (npcGroup.userData.isWaiting) {
+              // Waiting at current position
+              npcGroup.userData.waitTime -= 1;
+              if (npcGroup.userData.waitTime <= 0) {
+                npcGroup.userData.isWaiting = false;
+                npcGroup.userData.targetPosition = npcGroup.userData.getRandomTarget();
+              }
+            } else {
+              // Moving to target position
+              const dx = npcGroup.userData.targetPosition.x - npcGroup.position.x;
+              const dz = npcGroup.userData.targetPosition.z - npcGroup.position.z;
+              const distance = Math.sqrt(dx * dx + dz * dz);
+              
+              if (distance < 0.2) {
+                // Reached target, wait for a while
+                npcGroup.userData.isWaiting = true;
+                npcGroup.userData.waitTime = 60 + Math.random() * 120; // Wait 60~180 frames (1~3 seconds)
+              } else {
+                // Move towards target
+                const moveX = (dx / distance) * npcGroup.userData.moveSpeed;
+                const moveZ = (dz / distance) * npcGroup.userData.moveSpeed;
+                
+                npcGroup.position.x += moveX;
+                npcGroup.position.z += moveZ;
+                
+                // Rotate to face movement direction
+                const angle = Math.atan2(dx, dz);
+                npcGroup.rotation.y = angle;
+              }
+            }
+          }
+        }
+      });
+
+      // Check if looking at NPC
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const intersects = raycaster.intersectObjects(npcMeshesRef.current, true);
+      
+      if (intersects.length > 0) {
+        let foundNPC = null;
+        for (let i = 0; i < intersects.length; i++) {
+          let obj = intersects[i].object;
+          while (obj.parent && !obj.userData.id) {
+            obj = obj.parent;
+          }
+          if (obj.userData && obj.userData.id) {
+            // Skip if this NPC is already solved
+            if (!solvedNPCsRef.current.includes(obj.userData.id)) {
+              foundNPC = obj.userData;
+              break;
+            }
+          }
+        }
+        setLookingAtNPC(foundNPC);
+      } else {
+        setLookingAtNPC(null);
+      }
+
+      // Update confetti particles
+      confettiSystem.visible = showConfettiRef.current;
+      if (showConfettiRef.current) {
+        const positions = confettiGeometry.attributes.position.array;
+        
+        for (let i = 0; i < confettiCount; i++) {
+          positions[i * 3] += velocities[i].x;
+          positions[i * 3 + 1] += velocities[i].y;
+          positions[i * 3 + 2] += velocities[i].z;
+          
+          // Reset particles that fall below ground
+          if (positions[i * 3 + 1] < 0) {
+            positions[i * 3 + 1] = 10;
+            positions[i * 3] = (Math.random() - 0.5) * 20;
+            positions[i * 3 + 2] = (Math.random() - 0.5) * 20;
+          }
+        }
+        
+        confettiGeometry.attributes.position.needsUpdate = true;
+      }
+
+      renderer.render(scene, camera);
+    };
+
+    animate();
+
+    // Cleanup
+    return () => {
+      renderer.domElement.removeEventListener('mousedown', handleMouseDown);
+      renderer.domElement.removeEventListener('mouseup', handleMouseUp);
+      renderer.domElement.removeEventListener('mouseleave', handleMouseUp);
+      window.removeEventListener('mousemove', handleMouseMove);
+      renderer.domElement.removeEventListener('touchstart', handleTouchStart);
+      renderer.domElement.removeEventListener('touchmove', handleTouchMove);
+      renderer.domElement.removeEventListener('touchend', handleTouchEnd);
+      renderer.domElement.removeEventListener('touchcancel', handleTouchEnd);
+      window.removeEventListener('resize', handleResize);
+      if (mountRef.current && renderer.domElement) {
+        mountRef.current.removeChild(renderer.domElement);
+      }
+      renderer.dispose();
+    };
+  }, []);
+
+  // Keyboard controls
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      setKeys(prev => ({ ...prev, [e.key.toLowerCase()]: true }));
+    };
+
+    const handleKeyUp = (e) => {
+      setKeys(prev => ({ ...prev, [e.key.toLowerCase()]: false }));
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+    };
+  }, [lookingAtNPC, chatMessages, currentProblem, waitingForAnswer, solvedNPCs]);
+
+  // Game loop for movement
+  useEffect(() => {
+    const moveSpeed = 0.1;
+    
+    const gameLoop = setInterval(() => {
+      const camera = cameraRef.current;
+      if (!camera) return;
+
+      // Update camera rotation
+      camera.rotation.y = mouseXRef.current;
+      camera.rotation.x = mouseYRef.current;
+
+      // Calculate movement direction
+      const direction = new THREE.Vector3();
+      const right = new THREE.Vector3();
+      
+      camera.getWorldDirection(direction);
+      direction.y = 0;
+      direction.normalize();
+      
+      right.crossVectors(camera.up, direction).normalize();
+
+      const velocity = playerVelocityRef.current;
+      velocity.x = 0;
+      velocity.z = 0;
+
+      if (keys['arrowup']) {
+        velocity.x += direction.x * moveSpeed;
+        velocity.z += direction.z * moveSpeed;
+        // Enable NPC movement when player starts moving
+        npcMeshesRef.current.forEach(npc => {
+          npc.userData.isMovementEnabled = true;
+        });
+      }
+      if (keys['arrowdown']) {
+        velocity.x -= direction.x * moveSpeed;
+        velocity.z -= direction.z * moveSpeed;
+        // Enable NPC movement when player starts moving
+        npcMeshesRef.current.forEach(npc => {
+          npc.userData.isMovementEnabled = true;
+        });
+      }
+      if (keys['arrowleft']) {
+        velocity.x += right.x * moveSpeed;
+        velocity.z += right.z * moveSpeed;
+        // Enable NPC movement when player starts moving
+        npcMeshesRef.current.forEach(npc => {
+          npc.userData.isMovementEnabled = true;
+        });
+      }
+      if (keys['arrowright']) {
+        velocity.x -= right.x * moveSpeed;
+        velocity.z -= right.z * moveSpeed;
+        // Enable NPC movement when player starts moving
+        npcMeshesRef.current.forEach(npc => {
+          npc.userData.isMovementEnabled = true;
+        });
+      }
+
+      // Apply movement with boundaries
+      camera.position.x += velocity.x;
+      camera.position.z += velocity.z;
+
+      // Keep player in room
+      camera.position.x = Math.max(-9, Math.min(9, camera.position.x));
+      camera.position.z = Math.max(-9, Math.min(9, camera.position.z));
+
+      setPlayerPosition({
+        x: camera.position.x,
+        y: camera.position.y,
+        z: camera.position.z
+      });
+    }, 1000 / 60);
+
+    return () => clearInterval(gameLoop);
+  }, [keys]);
+
+  const captureScreenshot = () => {
+    const renderer = rendererRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    
+    if (!renderer || !scene || !camera) {
+      console.error('렌더러, 씬, 또는 카메라가 준비되지 않았습니다.');
+      return;
+    }
+    
+    try {
+      // Force a render to ensure current frame is captured
+      renderer.render(scene, camera);
+      
+      // Use toBlob for better compatibility
+      renderer.domElement.toBlob((blob) => {
+        if (!blob) {
+          console.error('이미지 생성 실패');
+          return;
+        }
+        
+        // Create download link
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5);
+        link.download = `교실시뮬레이터_${timestamp}.jpg`;
+        link.href = url;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        // Clean up the URL object
+        setTimeout(() => URL.revokeObjectURL(url), 100);
+        
+        console.log('스크린샷이 저장되었습니다!');
+      }, 'image/jpeg', 0.95);
+      
+    } catch (error) {
+      console.error('스크린샷 저장 실패:', error);
+      
+      // Fallback to toDataURL method
+      try {
+        const imgData = renderer.domElement.toDataURL('image/jpeg', 0.95);
+        const link = document.createElement('a');
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, -5);
+        link.download = `교실시뮬레이터_${timestamp}.jpg`;
+        link.href = imgData;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        console.log('스크린샷이 저장되었습니다! (fallback 방식)');
+      } catch (fallbackError) {
+        console.error('Fallback 방식도 실패:', fallbackError);
+        alert('스크린샷 저장에 실패했습니다. 브라우저 콘솔을 확인해주세요.');
+      }
+    }
+  };
+
+  const handleNPCInteract = () => {
+    if (lookingAtNPC) {
+      // Check if this NPC has already been solved
+      if (solvedNPCs.includes(lookingAtNPC.id)) {
+        return; // Do nothing if already solved
+      }
+      
+      // For teacher, check if all students are solved first
+      if (lookingAtNPC.id === 'teacher') {
+        const studentIds = ['student1', 'student2', 'student3', 'student4', 'student5', 
+                           'student6', 'student7', 'student8', 'student9'];
+        const allStudentsSolved = studentIds.every(id => solvedNPCs.includes(id));
+        
+        if (!allStudentsSolved) {
+          setSelectedNPC(lookingAtNPC);
+          setChatMessages([
+            { sender: lookingAtNPC.name, text: "교실에 있는 9명 학생들의 문제를 먼저 풀어보세요! 학생의 문제를 모두 해결하면 특별한 문제를 내드릴게요!", timestamp: new Date() }
+          ]);
+          setTimeout(() => {
+            setSelectedNPC(null);
+            setChatMessages([]);
+          }, 4000);
+          return;
+        }
+      }
+      
+      setSelectedNPC(lookingAtNPC);
+      const problem = generateMathProblem(lookingAtNPC.id);
+      setCurrentProblem(problem);
+      setWaitingForAnswer(true);
+      
+      // Add celebration message for teacher
+      const messages = [];
+      if (lookingAtNPC.id === 'teacher') {
+        messages.push({ 
+          sender: lookingAtNPC.name, 
+          text: "축하해요~ 모든 학생의 문제를 해결했네요! 이제 마지막 10번째 문제를 내드릴게요.", 
+          timestamp: new Date() 
+        });
+      }
+      messages.push({ 
+        sender: lookingAtNPC.name, 
+        text: problem.question, 
+        timestamp: new Date() 
+      });
+      
+      setChatMessages(messages);
+    }
+  };
+
+  const handleSendMessage = () => {
+    if (!inputMessage.trim() || !selectedNPC) return;
+
+    // Cheat code: '조현지' triggers final celebration with teacher (works anytime)
+    if (inputMessage.trim() === '조현지' && selectedNPC.id === 'teacher') {
+      setChatMessages([
+        ...chatMessages,
+        { sender: '나', text: inputMessage, timestamp: new Date() },
+      ]);
+      
+      setTimeout(() => {
+        setChatMessages(prev => [
+          ...prev,
+          { sender: selectedNPC.name, text: "완벽합니다! 모든 문제를 해결했어요! 정말 대단한 실력이에요! 축하합니다!", timestamp: new Date() }
+        ]);
+        
+        // Mark all students and teacher as solved (so names disappear and can't interact)
+        const allNPCIds = ['student1', 'student2', 'student3', 'student4', 'student5', 
+                          'student6', 'student7', 'student8', 'student9', 'teacher'];
+        setSolvedNPCs(allNPCIds);
+        
+        // Trigger confetti
+        setShowConfetti(true);
+        playCelebrationMusic();
+        
+        // Close chat after delay
+        setTimeout(() => {
+          setSelectedNPC(null);
+          setChatMessages([]);
+        }, 6000);
+      }, 500);
+      
+      setInputMessage('');
+      return;
+    }
+
+    // Check if teacher interaction when not all students are solved
+    if (selectedNPC.id === 'teacher') {
+      const studentIds = ['student1', 'student2', 'student3', 'student4', 'student5', 
+                         'student6', 'student7', 'student8', 'student9'];
+      const allStudentsSolved = studentIds.every(id => solvedNPCs.includes(id));
+      
+      // If not all students are solved, close the chat automatically
+      if (!allStudentsSolved) {
+        setSelectedNPC(null);
+        setChatMessages([]);
+        setInputMessage('');
+        return;
+      }
+    }
+
+    setChatMessages([
+      ...chatMessages,
+      { sender: '나', text: inputMessage, timestamp: new Date() },
+    ]);
+
+    if (waitingForAnswer && currentProblem) {
+      const userAnswer = inputMessage.trim();
+      
+      setTimeout(() => {
+        if (userAnswer === currentProblem.answer) {
+          // Check if this is the teacher's problem
+          const isTeacher = selectedNPC.id === 'teacher';
+          
+          const successMessages = [
+            `정답입니다!`,
+            `와! 정답이에요!`,
+            `맞았어요!`,
+            `대단해요! 완벽한 정답입니다!`,
+            `정확합니다!`
+          ];
+          const response = successMessages[Math.floor(Math.random() * successMessages.length)];
+          
+          const finalMessage = isTeacher 
+            ? "문제를 해결했어요! 정말 잘했어요! 축하합니다!"
+            : "축하합니다! 문제를 해결했어요! 다른 친구들도 찾아가보세요!";
+          
+          setChatMessages(prev => [
+            ...prev,
+            { sender: selectedNPC.name, text: response, timestamp: new Date() },
+            { sender: selectedNPC.name, text: finalMessage, timestamp: new Date() }
+          ]);
+          
+          // Mark this NPC as solved
+          setSolvedNPCs(prev => [...prev, selectedNPC.id]);
+          
+          // Special celebration for teacher
+          if (isTeacher) {
+            setShowConfetti(true);
+            playCelebrationMusic();
+            // Confetti continues falling indefinitely
+          } else {
+            // Play success sound for students
+            playSuccessSound();
+          }
+          
+          // Close chat after a delay
+          setTimeout(() => {
+            setSelectedNPC(null);
+            setChatMessages([]);
+          }, isTeacher ? 6000 : 3000);
+          
+          // Reset waiting state after correct answer
+          setWaitingForAnswer(false);
+          setCurrentProblem(null);
+        } else {
+          const wrongMessages = [
+            `틀렸습니다.`,
+            `틀렸어요.`,
+            `정답이 아니에요.`,
+            `오답입니다.`
+          ];
+          const response = wrongMessages[Math.floor(Math.random() * wrongMessages.length)];
+          
+          setChatMessages(prev => [
+            ...prev,
+            { sender: selectedNPC.name, text: response, timestamp: new Date() }
+          ]);
+          
+          // 1초 후 대화창 닫기
+          setTimeout(() => {
+            setSelectedNPC(null);
+            setChatMessages([]);
+            setWaitingForAnswer(false);
+            setCurrentProblem(null);
+          }, 1000);
+        }
+      }, 500);
+    } else {
+      // Not waiting for answer, treat as chat
+      setTimeout(() => {
+        setChatMessages(prev => [
+          ...prev,
+          { sender: selectedNPC.name, text: "대화해주셔서 감사합니다!", timestamp: new Date() }
+        ]);
+      }, 500);
+    }
+
+    setInputMessage('');
+  };
+
+  return (
+    <div className="w-full h-screen bg-black flex items-center justify-center overflow-hidden">
+      {/* Main Game Container - 16:9 ratio, responsive */}
+      <div className="relative w-full h-full max-w-[177.78vh] max-h-[56.25vw] bg-black overflow-hidden shadow-2xl" style={{ aspectRatio: '16/9' }}>
+        {/* 3D Canvas */}
+        <div 
+          ref={mountRef} 
+          className="w-full h-full cursor-pointer"
+        />
+        
+        {/* Crosshair */}
+        <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+          <div 
+            className={`border-4 border-white rounded-full cursor-pointer pointer-events-auto flex items-center justify-center ${
+              lookingAtNPC 
+                ? 'w-48 h-48 bg-white/50 hover:scale-105 active:scale-95' 
+                : 'w-16 h-16'
+            }`}
+            style={{ boxShadow: '0 0 0 2px rgba(0,0,0,0.5)' }}
+            onClick={() => lookingAtNPC && handleNPCInteract()}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              lookingAtNPC && handleNPCInteract();
+            }}
+          >
+            {lookingAtNPC && (
+              <span className="text-white text-4xl font-bold drop-shadow-lg pointer-events-none">
+                대화하기
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom Right: Progress Indicator - Premium Design */}
+        <div className="absolute bottom-6 right-6 pointer-events-auto">
+          <div className="group relative">
+            <div className="relative bg-black/25 rounded-3xl p-6 shadow-2xl border border-white/20">
+              <div className="space-y-2 w-full">
+                <div className="flex items-center justify-center">
+                  <span className="text-xl font-bold text-white tabular-nums">
+                    {solvedNPCs.length}<span className="text-white/60 text-sm mx-1">/</span>{npcs.length}
+                  </span>
+                </div>
+                
+                <div className="relative bg-black/30 rounded-full h-3 overflow-hidden shadow-inner">
+                  <div 
+                    className="absolute inset-0 bg-gradient-to-r from-emerald-400 via-green-500 to-teal-400 transition-all duration-700 ease-out shadow-lg"
+                    style={{ 
+                      width: `${(solvedNPCs.length / npcs.length) * 100}%`,
+                      boxShadow: '0 0 20px rgba(52, 211, 153, 0.5)'
+                    }}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-t from-white/30 to-transparent"></div>
+                  </div>
+                </div>
+              </div>
+              
+              {solvedNPCs.length === npcs.length && solvedNPCs.length > 0 && (
+                <div className="absolute -bottom-10 left-1/2 transform -translate-x-1/2 whitespace-nowrap">
+                  <p className="text-sm font-bold text-emerald-300 animate-pulse text-center drop-shadow-lg">
+                    모든 문제 완료!
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Top Left: Screenshot button - Premium Design */}
+        <div className="absolute top-6 left-6 pointer-events-auto">
+          <div className="group relative">
+            <button
+              onClick={captureScreenshot}
+              className="relative bg-black/25 hover:bg-black/30 rounded-2xl transition-all hover:scale-105 active:scale-95 shadow-2xl border border-white/20 group flex items-center justify-center"
+              style={{ width: '64px', height: '64px' }}
+              title="화면 캡처"
+            >
+              <Camera className="text-white drop-shadow-lg group-hover:scale-110 transition-transform" size={28} />
+              <div className="absolute -bottom-12 left-0 bg-black/45 text-white px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                화면 캡처
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Top Right: Fullscreen button - Premium Design */}
+        <div className="absolute top-6 right-6 pointer-events-auto">
+          <div className="group relative">
+            <button
+              onClick={toggleFullscreen}
+              className="relative bg-black/25 hover:bg-black/30 rounded-2xl transition-all hover:scale-105 active:scale-95 shadow-2xl border border-white/20 group flex items-center justify-center"
+              style={{ width: '64px', height: '64px' }}
+              title="전체화면 전환"
+            >
+              <Maximize className="text-white drop-shadow-lg group-hover:scale-110 transition-transform" size={28} />
+              <div className="absolute -bottom-12 right-0 bg-black/45 text-white px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                전체화면
+              </div>
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Left: Virtual Arrow Keys - Premium Design */}
+        <div className="absolute bottom-6 left-6 pointer-events-auto">
+          <div className="group relative">
+            <div className="relative bg-black/25 rounded-3xl p-6 shadow-2xl border border-white/20">
+              <div className="relative flex flex-col items-center justify-center gap-3">
+                {/* Top row: Up Arrow */}
+                <div className="flex justify-center">
+                  <button
+                    className="group/btn relative w-24 h-24 bg-gradient-to-br from-white/15 to-white/10 hover:from-white/20 hover:to-white/15 active:from-white/30 active:to-white/25 active:scale-90 rounded-2xl shadow-xl border-2 border-white/20 flex items-center justify-center transition-all duration-150 overflow-hidden"
+                    onTouchStart={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowup: true })); }}
+                    onTouchEnd={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowup; return newKeys; }); }}
+                    onMouseDown={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowup: true })); }}
+                    onMouseUp={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowup; return newKeys; }); }}
+                    onMouseLeave={(e) => { setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowup; return newKeys; }); }}
+                    style={{ touchAction: 'none' }}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-t from-white/5 to-transparent opacity-0 group-hover/btn:opacity-100 transition-opacity"></div>
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="drop-shadow-lg relative z-10">
+                      <polyline points="18 15 12 9 6 15"></polyline>
+                    </svg>
+                  </button>
+                </div>
+
+                {/* Bottom row: Left, Down, Right Arrows */}
+                <div className="flex gap-3 justify-center">
+                  {/* Left Arrow */}
+                  <button
+                    className="group/btn relative w-24 h-24 bg-gradient-to-br from-white/15 to-white/10 hover:from-white/20 hover:to-white/15 active:from-white/30 active:to-white/25 active:scale-90 rounded-2xl shadow-xl border-2 border-white/20 flex items-center justify-center transition-all duration-150 overflow-hidden"
+                    onTouchStart={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowleft: true })); }}
+                    onTouchEnd={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowleft; return newKeys; }); }}
+                    onMouseDown={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowleft: true })); }}
+                    onMouseUp={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowleft; return newKeys; }); }}
+                    onMouseLeave={(e) => { setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowleft; return newKeys; }); }}
+                    style={{ touchAction: 'none' }}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-l from-white/5 to-transparent opacity-0 group-hover/btn:opacity-100 transition-opacity"></div>
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="drop-shadow-lg relative z-10">
+                      <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                  </button>
+
+                  {/* Down Arrow */}
+                  <button
+                    className="group/btn relative w-24 h-24 bg-gradient-to-br from-white/15 to-white/10 hover:from-white/20 hover:to-white/15 active:from-white/30 active:to-white/25 active:scale-90 rounded-2xl shadow-xl border-2 border-white/20 flex items-center justify-center transition-all duration-150 overflow-hidden"
+                    onTouchStart={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowdown: true })); }}
+                    onTouchEnd={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowdown; return newKeys; }); }}
+                    onMouseDown={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowdown: true })); }}
+                    onMouseUp={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowdown; return newKeys; }); }}
+                    onMouseLeave={(e) => { setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowdown; return newKeys; }); }}
+                    style={{ touchAction: 'none' }}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-b from-white/5 to-transparent opacity-0 group-hover/btn:opacity-100 transition-opacity"></div>
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="drop-shadow-lg relative z-10">
+                      <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                  </button>
+
+                  {/* Right Arrow */}
+                  <button
+                    className="group/btn relative w-24 h-24 bg-gradient-to-br from-white/15 to-white/10 hover:from-white/20 hover:to-white/15 active:from-white/30 active:to-white/25 active:scale-90 rounded-2xl shadow-xl border-2 border-white/20 flex items-center justify-center transition-all duration-150 overflow-hidden"
+                    onTouchStart={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowright: true })); }}
+                    onTouchEnd={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowright; return newKeys; }); }}
+                    onMouseDown={(e) => { e.preventDefault(); setKeys(prev => ({ ...prev, arrowright: true })); }}
+                    onMouseUp={(e) => { e.preventDefault(); setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowright; return newKeys; }); }}
+                    onMouseLeave={(e) => { setKeys(prev => { const newKeys = { ...prev }; delete newKeys.arrowright; return newKeys; }); }}
+                    style={{ touchAction: 'none' }}
+                  >
+                    <div className="absolute inset-0 bg-gradient-to-r from-white/5 to-transparent opacity-0 group-hover/btn:opacity-100 transition-opacity"></div>
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="drop-shadow-lg relative z-10">
+                      <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+
+      </div>
+
+      {/* Chat Modal - Centered overlay */}
+      {selectedNPC && (
+        <div className="fixed inset-0 bg-black bg-opacity-70 backdrop-blur-sm flex items-center justify-center z-50 p-6">
+          <div className="w-full max-w-3xl bg-white shadow-2xl flex flex-col max-h-[85vh]" style={{ border: '3px solid #8EC369' }}>
+            {/* Header */}
+            <div className="flex items-center justify-between p-5 border-b-2" style={{ backgroundColor: '#8EC369', borderColor: '#7AB055' }}>
+              <div className="flex items-center gap-3">
+                <h2 style={{ fontSize: '24px', fontWeight: 'bold', color: 'white' }}>
+                  {selectedNPC.name}
+                </h2>
+              </div>
+              <button
+                onClick={() => {
+                  setSelectedNPC(null);
+                  setChatMessages([]);
+                }}
+                className="text-white hover:text-white transition-colors hover:bg-white/20"
+                style={{ 
+                  width: '32px', 
+                  height: '32px', 
+                  border: '2px solid white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: 0
+                }}
+              >
+                <span style={{ fontSize: '18px', lineHeight: 1, fontWeight: 'bold' }}>X</span>
+              </button>
+            </div>
+
+            {/* Messages */}
+            <div 
+              id="chat-messages-container" 
+              className="flex-1 overflow-y-auto p-6 space-y-3"
+              style={{
+                maxHeight: 'calc(85vh - 250px)',
+                scrollbarWidth: 'thin',
+                scrollbarColor: '#CBD5E0 #F7FAFC',
+                backgroundColor: '#FAFAF5'
+              }}
+            >
+              {chatMessages.map((msg, idx) => (
+                <div
+                  key={idx}
+                  className={`p-4 ${
+                    msg.sender === '나'
+                      ? 'ml-16 text-right'
+                      : 'mr-16'
+                  }`}
+                  style={msg.sender === '나' ? { 
+                    backgroundColor: '#FFE8B3',
+                    border: '2px solid #FFD580'
+                  } : {
+                    backgroundColor: '#E8F5E9',
+                    border: '2px solid #A5D6A7'
+                  }}
+                >
+                  <p style={{
+                    fontSize: '20px',
+                    fontWeight: 'bold',
+                    marginBottom: '8px',
+                    color: msg.sender === '나' ? '#8B6914' : '#2E7D32'
+                  }}>
+                    {msg.sender}
+                  </p>
+                  <p style={{
+                    fontSize: '20px',
+                    lineHeight: '1.6',
+                    color: msg.sender === '나' ? '#5D4E37' : '#1B5E20'
+                  }}>{msg.text}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Input */}
+            <div className="p-5 border-t-2" style={{ backgroundColor: '#FFF9E6', borderColor: '#E8DDB5' }}>
+              <div className="flex" style={{ gap: '20px' }}>
+                <input
+                  type="text"
+                  value={inputMessage}
+                  onChange={(e) => setInputMessage(e.target.value)}
+                  onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
+                  placeholder="메시지를 입력하세요"
+                  className="flex-1 px-4 py-3 border-2 focus:outline-none disabled:bg-gray-100 disabled:cursor-not-allowed"
+                  style={{ borderColor: '#D4C5A9', backgroundColor: 'white', fontSize: '20px' }}
+                  autoFocus
+                  disabled={selectedNPC && solvedNPCs.includes(selectedNPC.id)}
+                />
+                <button
+                  onClick={handleSendMessage}
+                  className="transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{ 
+                    backgroundColor: '#FFD93D', 
+                    border: '2px solid #E8C72D', 
+                    fontSize: '20px', 
+                    fontWeight: 'bold',
+                    color: '#5D4E37',
+                    padding: '12px 24px'
+                  }}
+                  disabled={selectedNPC && solvedNPCs.includes(selectedNPC.id)}
+                >
+                  전송
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      
+      {/* Custom scrollbar styles */}
+      <style>{`
+        #chat-messages-container::-webkit-scrollbar {
+          width: 8px;
+        }
+        #chat-messages-container::-webkit-scrollbar-track {
+          background: #F7FAFC;
+          border-radius: 10px;
+        }
+        #chat-messages-container::-webkit-scrollbar-thumb {
+          background: #CBD5E0;
+          border-radius: 10px;
+        }
+        #chat-messages-container::-webkit-scrollbar-thumb:hover {
+          background: #A0AEC0;
+        }
+      `}</style>
+    </div>
+  );
+};
+
+
+
+        // ========================================
+        // 로딩 화면 컴포넌트
+        // ========================================
+        const LoadingScreen = () => (
+            <div className="w-full h-screen bg-gradient-to-br from-green-400 to-green-600 flex flex-col items-center justify-center">
+                <div className="text-6xl mb-8" style={{ animation: 'bounce 1s infinite' }}>📚</div>
+                <div className="text-3xl font-bold text-white mb-4">
+                    {SPREADSHEET_ID ? 'Google Sheets 데이터를 불러오는 중...' : '데이터를 준비하는 중...'}
+                </div>
+                <div className="text-xl text-white/80">잠시만 기다려주세요</div>
+                <style>{`
+                    @keyframes bounce {
+                        0%, 100% { transform: translateY(0); }
+                        50% { transform: translateY(-20px); }
+                    }
+                `}</style>
+            </div>
+        );
+
+        // ========================================
+        // 앱 초기화 및 렌더링
+        // ========================================
+        const initApp = async () => {
+            // 로딩 화면 표시
+            ReactDOM.render(<LoadingScreen />, document.getElementById('root'));
+            
+            // 데이터 로드
+            const data = await loadGameData();
+            window.GAME_DATA = data;
+            
+            console.log('=== 게임 데이터 설정 완료 ===', window.GAME_DATA);
+            
+            // 메인 앱 렌더링
+            ReactDOM.render(<ClassroomSimulator3D />, document.getElementById('root'));
+        };
+
+        // 앱 시작
+        initApp();
+    </script>
+</body>
+</html>
